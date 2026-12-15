@@ -1,37 +1,16 @@
 {
-  "name": "project-web",
-  "version": "1.0.0",
-  "description": "",
-  "main": "app.js",
+  "name": "auction-web",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Online Auction Web App — Express 5 REST API (backend) + ReactJS Vite Tailwind SPA (frontend)",
   "scripts": {
-    "start": "node app.js",
-    "dev": "nodemon app.js"
+    "dev:backend": "npm --prefix backend run dev",
+    "start:backend": "npm --prefix backend start",
+    "seed": "npm --prefix backend run seed",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "build:frontend": "npm --prefix frontend run build",
+    "install:all": "npm --prefix backend install && npm --prefix frontend install",
+    "dev": "sh -c 'npm --prefix backend run dev & npm --prefix frontend run dev & wait'"
   },
-  "author": "",
-  "license": "ISC",
-  "dependencies": {
-    "bcrypt": "^6.0.0",
-    "bcryptjs": "^2.4.3",
-    "bootstrap-icons": "^1.13.1",
-    "cookie-parser": "^1.4.6",
-    "dayjs": "^1.11.19",
-    "dotenv": "^16.4.5",
-    "express": "^5.1.0",
-    "express-handlebars": "^7.0.0",
-    "knex": "^3.1.0",
-    "multer": "^1.4.5-lts.1",
-    "node-fetch": "^3.3.2",
-    "nodemailer": "^6.9.14",
-    "pg": "^8.11.5",
-    "y": "^0.3.2"
-  },
-  "devDependencies": {
-    "@tailwindcss/cli": "^4.1.18",
-    "@tailwindcss/postcss": "^4.1.18",
-    "autoprefixer": "^10.4.23",
-    "eslint": "^9.39.1",
-    "nodemon": "^3.1.11",
-    "postcss": "^8.5.6",
-    "tailwindcss": "^4.1.18"
-  }
+  "license": "ISC"
 }
