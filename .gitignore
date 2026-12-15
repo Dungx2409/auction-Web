@@ -7,4 +7,5 @@ frontend/dist/
 !.env.example
 password.tmp
 *.log
+*.sql
 .DS_Store

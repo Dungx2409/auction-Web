@@ -36,7 +36,6 @@ auction-Web/
 ├── uploads/                     # Uploaded product, invoice, and shipment proof images
 ├── docs/
 │   └── WorkFlow.md              # Original PTUDW functional requirements & workflow spec
-├── data.sql                     # PostgreSQL schema & seed data
 ├── .env.example                 # Environment variable template (copy to .env)
 └── package.json                 # Root workspace helper scripts
 ```
@@ -112,7 +111,7 @@ All API routes are mounted at both `/api` and `/api/v1`:
    | `EMAIL_FROM_NAME` / `EMAIL_FROM_ADDRESS` | `Auction Web` / `SMTP_USER` | Sender display name and address. |
 
 3. **Initialize the database**
-   - Import `data.sql` into your PostgreSQL database to create the schema and baseline data.
+   - Ensure your PostgreSQL database has the `auction` schema and tables initialized (local `*.sql` dump/schema files are gitignored).
    - Optionally run the sample dataset seeder:
      ```bash
      npm run seed
