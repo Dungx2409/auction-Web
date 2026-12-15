@@ -25,6 +25,7 @@ import {
   formatDate,
   formatDateShort,
   formatRating,
+  getSafeHttpUrl,
   resolveImageUrl,
 } from '../../lib/format';
 import { useAuth } from '../../context/AuthContext';
@@ -938,14 +939,14 @@ export function OrderFulfillmentPage() {
                       {formatDateShort(order.shipment.shippingDate || order.shipment.createdAt)}
                     </dd>
                   </div>
-                  {order.shipment.invoiceUrl && (
+                  {getSafeHttpUrl(order.shipment.invoiceUrl) && (
                     <div>
                       <dt className="text-xs text-[#64748B]">Liên kết chứng từ</dt>
                       <dd className="mt-0.5">
                         <a
-                          href={order.shipment.invoiceUrl}
+                          href={getSafeHttpUrl(order.shipment.invoiceUrl)}
                           target="_blank"
-                          rel="noreferrer"
+                          rel="noopener noreferrer"
                           className="inline-flex items-center gap-1 font-medium text-[#1D4ED8] hover:text-[#1E40AF]"
                         >
                           <span>Mở liên kết</span>

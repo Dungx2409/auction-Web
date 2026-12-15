@@ -61,6 +61,7 @@ async function request(method, path, { params, body, isFormData = false, headers
   const url = buildUrl(path, params);
   const finalHeaders = {
     Accept: 'application/json',
+    'X-Requested-With': 'XMLHttpRequest',
     ...headers,
   };
 

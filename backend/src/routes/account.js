@@ -104,11 +104,11 @@ router.patch('/password', async (req, res) => {
   const newPassword = String(req.body?.newPassword || '');
   const confirmPassword = String(req.body?.confirmPassword || '');
 
-  if (!currentPassword) {
-    throw badRequest('Vui lòng nhập mật khẩu hiện tại.');
+  if (!currentPassword || currentPassword.length > 128) {
+    throw badRequest('Vui lòng nhập mật khẩu hiện tại hợp lệ.');
   }
-  if (newPassword.length < 6) {
-    throw badRequest('Mật khẩu mới phải có ít nhất 6 ký tự.');
+  if (newPassword.length < 6 || newPassword.length > 128) {
+    throw badRequest('Mật khẩu mới phải có từ 6 đến 128 ký tự.');
   }
   if (newPassword !== confirmPassword) {
     throw badRequest('Mật khẩu xác nhận không khớp.');

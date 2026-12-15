@@ -92,6 +92,13 @@ function requireAuth(req, res, next) {
 function requireRole(...allowedRoles) {
   const normalizedAllowed = allowedRoles.map((r) => String(r).toLowerCase());
   return (req, res, next) => {
+    if (req.bannedUserBlocked) {
+      return next(
+        forbidden('Tài khoản của bạn đã bị tạm khóa. Vui lòng liên hệ quản trị viên.', {
+          code: 'ACCOUNT_BANNED',
+        })
+      );
+    }
     if (!req.currentUser?.id) {
       return next(unauthorized('Vui lòng đăng nhập để tiếp tục.', { code: 'UNAUTHORIZED' }));
     }

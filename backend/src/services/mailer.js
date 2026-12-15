@@ -48,7 +48,7 @@ async function logEmailSent({ toUserId = null, subject, body }) {
   }
 }
 
-async function dispatchMail({ to, toUserId = null, message }) {
+async function dispatchMail({ to, toUserId = null, message, redactLogBody = false }) {
   const mailTransport = getTransporter();
   await mailTransport.sendMail({
     from: `${config.mailer.fromName} <${config.mailer.fromAddress}>`,
@@ -58,11 +58,11 @@ async function dispatchMail({ to, toUserId = null, message }) {
     html: message.html,
   });
 
-  // Non-blocking audit log into email_logs
+  // Non-blocking audit log into email_logs (redact sensitive OTP/password emails)
   void logEmailSent({
     toUserId,
     subject: message.subject,
-    body: message.text || message.html || '',
+    body: redactLogBody ? '[REDACTED SENSITIVE AUTH EMAIL]' : message.text || message.html || '',
   });
 
   return { success: true };
@@ -99,12 +99,16 @@ async function sendOtpEmail({ to, otp, name, expiresAt, toUserId = null }) {
   }
 
   if (!isMailerConfigured()) {
-    console.info('[mailer] SMTP chưa cấu hình, bỏ qua gửi email OTP cho %s. OTP: %s', to, otp);
+    if (!config.isProduction) {
+      console.info('[mailer] SMTP chưa cấu hình, bỏ qua gửi email OTP cho %s. OTP: %s', to, otp);
+    } else {
+      console.warn('[mailer] SMTP chưa cấu hình, không thể gửi email OTP.');
+    }
     return { success: false, skipped: true };
   }
 
   const message = buildOtpEmail({ otp, name, expiresAt });
-  return dispatchMail({ to, toUserId, message });
+  return dispatchMail({ to, toUserId, message, redactLogBody: true });
 }
 
 // ========== PASSWORD RESET OTP ==========
@@ -144,12 +148,16 @@ async function sendPasswordResetOtpEmail({ to, name, otp, expiresAt, toUserId = 
   }
 
   if (!isMailerConfigured()) {
-    console.info('[mailer] SMTP chưa cấu hình, bỏ qua gửi email OTP đặt lại mật khẩu cho %s. OTP: %s', to, otp);
+    if (!config.isProduction) {
+      console.info('[mailer] SMTP chưa cấu hình, bỏ qua gửi email OTP đặt lại mật khẩu cho %s. OTP: %s', to, otp);
+    } else {
+      console.warn('[mailer] SMTP chưa cấu hình, không thể gửi email OTP đặt lại mật khẩu.');
+    }
     return { success: false, skipped: true };
   }
 
   const message = buildPasswordResetOtpEmail({ name, otp, expiresAt });
-  return dispatchMail({ to, toUserId, message });
+  return dispatchMail({ to, toUserId, message, redactLogBody: true });
 }
 
 // ========== Q&A NOTIFICATIONS ==========
@@ -175,7 +183,7 @@ function buildQuestionNotificationEmail({ sellerName, productTitle, questionText
         ${escapedQuestion || 'Không có nội dung.'}
       </blockquote>
       <p>
-        <a href="${link}" style="display:inline-block;padding:10px 18px;border-radius:999px;background:#0f62fe;color:#fff;text-decoration:none;">
+        <a href="${escapeHtml(link)}" style="display:inline-block;padding:10px 18px;border-radius:999px;background:#0f62fe;color:#fff;text-decoration:none;">
           Xem chi tiết sản phẩm & trả lời
         </a>
       </p>
@@ -254,7 +262,7 @@ function buildAnswerNotificationEmail({
           <p style="margin: 0;">${escapedAnswer || 'Không có nội dung.'}</p>
         </div>
         <p>
-          <a href="${link}" style="display:inline-block;padding:10px 18px;border-radius:999px;background:#0f62fe;color:#fff;text-decoration:none;font-weight:bold;">
+          <a href="${escapeHtml(link)}" style="display:inline-block;padding:10px 18px;border-radius:999px;background:#0f62fe;color:#fff;text-decoration:none;font-weight:bold;">
             Xem chi tiết sản phẩm
           </a>
         </p>
@@ -313,7 +321,7 @@ function buildBidRequestNotificationEmail({ sellerName, bidderName, productTitle
       <p><strong>${escapedBidder}</strong> xin phép được tham gia đấu giá sản phẩm <em>${escapedProduct}</em>.</p>
       ${escapedMessage ? `<blockquote style="margin: 0 0 16px 0; padding-left: 12px; border-left: 3px solid #e2e8f0; color: #1f2937;">${escapedMessage}</blockquote>` : ''}
       <p>
-        <a href="${link}" style="display:inline-block;padding:10px 18px;border-radius:999px;background:#0f62fe;color:#fff;text-decoration:none;">
+        <a href="${escapeHtml(link)}" style="display:inline-block;padding:10px 18px;border-radius:999px;background:#0f62fe;color:#fff;text-decoration:none;">
           Xem và phản hồi yêu cầu
         </a>
       </p>
@@ -374,7 +382,7 @@ function buildBidRequestResponseEmail({ bidderName, productTitle, productUrl, ap
       ${escapedNote ? `<blockquote style="margin: 0 0 16px 0; padding-left: 12px; border-left: 3px solid #e2e8f0; color: #1f2937;">Lời nhắn từ người bán: ${escapedNote}</blockquote>` : ''}
       <p>${approved ? 'Bạn có thể đặt giá ngay bây giờ!' : 'Bạn có thể gửi lại yêu cầu với lời nhắn thuyết phục hơn.'}</p>
       <p>
-        <a href="${link}" style="display:inline-block;padding:10px 18px;border-radius:999px;background:#0f62fe;color:#fff;text-decoration:none;">
+        <a href="${escapeHtml(link)}" style="display:inline-block;padding:10px 18px;border-radius:999px;background:#0f62fe;color:#fff;text-decoration:none;">
           Xem sản phẩm
         </a>
       </p>
@@ -426,7 +434,7 @@ function buildBidSuccessEmailForBidder({ bidderName, productTitle, productUrl, b
       <p>Bạn đã đặt giá <strong style="color: #22c55e;">${escapeHtml(bidAmount)}</strong> cho sản phẩm <em>${escapeHtml(safeProduct)}</em> thành công.</p>
       <p>🎉 <strong>Bạn đang là người dẫn đầu!</strong> Hãy theo dõi để không bỏ lỡ cơ hội.</p>
       <p>
-        <a href="${link}" style="display:inline-block;padding:10px 18px;border-radius:999px;background:#0f62fe;color:#fff;text-decoration:none;">
+        <a href="${escapeHtml(link)}" style="display:inline-block;padding:10px 18px;border-radius:999px;background:#0f62fe;color:#fff;text-decoration:none;">
           Xem sản phẩm
         </a>
       </p>
@@ -449,7 +457,7 @@ function buildBidNotificationForSeller({ sellerName, productTitle, productUrl, b
       <p><strong>${escapeHtml(safeBidder)}</strong> vừa đặt giá <strong style="color: #22c55e;">${escapeHtml(bidAmount)}</strong> cho sản phẩm <em>${escapeHtml(safeProduct)}</em>.</p>
       <p>📊 Tổng số lượt đặt giá: <strong>${bidCount}</strong></p>
       <p>
-        <a href="${link}" style="display:inline-block;padding:10px 18px;border-radius:999px;background:#0f62fe;color:#fff;text-decoration:none;">
+        <a href="${escapeHtml(link)}" style="display:inline-block;padding:10px 18px;border-radius:999px;background:#0f62fe;color:#fff;text-decoration:none;">
           Xem chi tiết sản phẩm
         </a>
       </p>
@@ -471,7 +479,7 @@ function buildOutbidNotificationEmail({ previousBidderName, productTitle, produc
       <p>⚠️ Có người vừa đặt giá <strong style="color: #ef4444;">${escapeHtml(newBidAmount)}</strong> cho sản phẩm <em>${escapeHtml(safeProduct)}</em>, vượt qua giá <strong>${escapeHtml(yourBidAmount)}</strong> của bạn.</p>
       <p>Hãy đặt giá cao hơn để giành lại vị trí dẫn đầu!</p>
       <p>
-        <a href="${link}" style="display:inline-block;padding:10px 18px;border-radius:999px;background:#ef4444;color:#fff;text-decoration:none;">
+        <a href="${escapeHtml(link)}" style="display:inline-block;padding:10px 18px;border-radius:999px;background:#ef4444;color:#fff;text-decoration:none;">
           Đặt giá ngay
         </a>
       </p>
@@ -592,7 +600,7 @@ async function sendPasswordResetEmail({ to, userName, newPassword, toUserId = nu
   }
 
   const message = buildPasswordResetEmail({ userName, newPassword });
-  return dispatchMail({ to, toUserId, message });
+  return dispatchMail({ to, toUserId, message, redactLogBody: true });
 }
 
 // ========== AUCTION ENDING SOON NOTIFICATION ==========
@@ -628,7 +636,7 @@ function buildAuctionEndingSoonEmail({
         </div>
         <p>${actionText}</p>
         <p>
-          <a href="${link}" style="display:inline-block;padding:12px 24px;border-radius:999px;background:${isWinning ? '#22c55e' : '#ef4444'};color:#fff;text-decoration:none;font-weight:bold;">
+          <a href="${escapeHtml(link)}" style="display:inline-block;padding:12px 24px;border-radius:999px;background:${isWinning ? '#22c55e' : '#ef4444'};color:#fff;text-decoration:none;font-weight:bold;">
             ${isWinning ? 'Theo dõi phiên đấu giá' : 'Đặt giá ngay'}
           </a>
         </p>
@@ -691,7 +699,7 @@ function buildAuctionWonEmail({ winnerName, productTitle, productUrl, finalPrice
         </div>
         <p>Vui lòng truy cập trang đơn hàng để hoàn tất thanh toán và nhận hàng.</p>
         <p>
-          <a href="${link}" style="display:inline-block;padding:12px 24px;border-radius:999px;background:#22c55e;color:#fff;text-decoration:none;font-weight:bold;">
+          <a href="${escapeHtml(link)}" style="display:inline-block;padding:12px 24px;border-radius:999px;background:#22c55e;color:#fff;text-decoration:none;font-weight:bold;">
             Xem đơn hàng
           </a>
         </p>
@@ -744,7 +752,7 @@ function buildAuctionLostEmail({ bidderName, productTitle, productUrl, finalPric
         </div>
         <p>Đừng nản lòng! Hãy khám phá các sản phẩm khác đang được đấu giá.</p>
         <p>
-          <a href="${link}" style="display:inline-block;padding:12px 24px;border-radius:999px;background:#0f62fe;color:#fff;text-decoration:none;font-weight:bold;">
+          <a href="${escapeHtml(link)}" style="display:inline-block;padding:12px 24px;border-radius:999px;background:#0f62fe;color:#fff;text-decoration:none;font-weight:bold;">
             Xem sản phẩm khác
           </a>
         </p>
@@ -810,7 +818,7 @@ function buildAuctionEndedForSellerEmail({ sellerName, productTitle, productUrl,
         </div>
         <p>Vui lòng truy cập trang đơn hàng để xử lý giao dịch.</p>
         <p>
-          <a href="${link}" style="display:inline-block;padding:12px 24px;border-radius:999px;background:#22c55e;color:#fff;text-decoration:none;font-weight:bold;">
+          <a href="${escapeHtml(link)}" style="display:inline-block;padding:12px 24px;border-radius:999px;background:#22c55e;color:#fff;text-decoration:none;font-weight:bold;">
             Xem đơn hàng
           </a>
         </p>
@@ -830,7 +838,7 @@ function buildAuctionEndedForSellerEmail({ sellerName, productTitle, productUrl,
           <li>Gia hạn thời gian đấu giá</li>
         </ul>
         <p>
-          <a href="${link}" style="display:inline-block;padding:12px 24px;border-radius:999px;background:#0f62fe;color:#fff;text-decoration:none;font-weight:bold;">
+          <a href="${escapeHtml(link)}" style="display:inline-block;padding:12px 24px;border-radius:999px;background:#0f62fe;color:#fff;text-decoration:none;font-weight:bold;">
             Quản lý sản phẩm
           </a>
         </p>
@@ -891,7 +899,7 @@ function buildBuyNowBuyerEmail({ buyerName, sellerName, productTitle, priceForma
         </div>
         <p>Vui lòng truy cập trang đơn hàng để hoàn tất thông tin thanh toán và địa chỉ giao nhận.</p>
         <p>
-          <a href="${link}" style="display:inline-block;padding:12px 24px;border-radius:999px;background:#22c55e;color:#fff;text-decoration:none;font-weight:bold;">
+          <a href="${escapeHtml(link)}" style="display:inline-block;padding:12px 24px;border-radius:999px;background:#22c55e;color:#fff;text-decoration:none;font-weight:bold;">
             Xem chi tiết đơn hàng
           </a>
         </p>
@@ -922,7 +930,7 @@ function buildBuyNowSellerEmail({ sellerName, buyerName, productTitle, priceForm
         </div>
         <p>Đơn hàng đã được khởi tạo. Vui lòng truy cập trang đơn hàng để xác nhận thanh toán và giao hàng.</p>
         <p>
-          <a href="${link}" style="display:inline-block;padding:12px 24px;border-radius:999px;background:#0f62fe;color:#fff;text-decoration:none;font-weight:bold;">
+          <a href="${escapeHtml(link)}" style="display:inline-block;padding:12px 24px;border-radius:999px;background:#0f62fe;color:#fff;text-decoration:none;font-weight:bold;">
             Quản lý đơn hàng
           </a>
         </p>
@@ -1008,7 +1016,7 @@ function buildProductDescriptionUpdateEmail({ watcherName, sellerName, productTi
         <p><strong>${safeSeller}</strong> vừa cập nhật mô tả cho sản phẩm <em>${safeProduct}</em> mà bạn đang theo dõi.</p>
         <p>Hãy xem ngay để nắm bắt thông tin mới nhất!</p>
         <p>
-          <a href="${link}" style="display:inline-block;padding:12px 24px;border-radius:999px;background:#0f62fe;color:#fff;text-decoration:none;font-weight:bold;">
+          <a href="${escapeHtml(link)}" style="display:inline-block;padding:12px 24px;border-radius:999px;background:#0f62fe;color:#fff;text-decoration:none;font-weight:bold;">
             Xem sản phẩm
           </a>
         </p>

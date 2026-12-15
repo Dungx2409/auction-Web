@@ -25,6 +25,7 @@ import {
   formatDate,
   formatRating,
   resolveImageUrl,
+  sanitizeRichHtml,
 } from '../../lib/format';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
@@ -1124,7 +1125,7 @@ export function ProductDetailPage() {
               {product.description ? (
                 <div
                   className="prose-lot mt-4 max-w-3xl"
-                  dangerouslySetInnerHTML={{ __html: product.description }}
+                  dangerouslySetInnerHTML={{ __html: sanitizeRichHtml(product.description) }}
                 />
               ) : (
                 <p className="mt-4 text-sm text-[#64748B]">
@@ -1149,7 +1150,7 @@ export function ProductDetailPage() {
                         </span>
                         <div
                           className="prose-lot mt-3 max-w-3xl"
-                          dangerouslySetInnerHTML={{ __html: entry.content }}
+                          dangerouslySetInnerHTML={{ __html: sanitizeRichHtml(entry.content) }}
                         />
                       </div>
                     ))}

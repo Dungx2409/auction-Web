@@ -15,6 +15,7 @@ const { authLimiter, otpLimiter } = require('../middleware/rateLimit');
 const router = express.Router();
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const MAX_PASSWORD_LENGTH = 128;
 
 router.get('/me', (req, res) => {
   res.json({
@@ -30,6 +31,9 @@ router.post('/login', authLimiter, async (req, res) => {
 
   if (!email || !password) {
     throw badRequest('Vui lòng nhập đầy đủ email và mật khẩu.');
+  }
+  if (password.length > MAX_PASSWORD_LENGTH) {
+    throw unauthorized('Email hoặc mật khẩu không chính xác.', { code: 'INVALID_CREDENTIALS' });
   }
 
   const user = await dataService.getUserByEmail(email);
@@ -82,8 +86,8 @@ router.post('/register', authLimiter, async (req, res) => {
   if (!address || address.length < 4) {
     throw badRequest('Vui lòng nhập địa chỉ liên hệ.');
   }
-  if (password.length < 6) {
-    throw badRequest('Mật khẩu phải có ít nhất 6 ký tự.');
+  if (password.length < 6 || password.length > MAX_PASSWORD_LENGTH) {
+    throw badRequest(`Mật khẩu phải có từ 6 đến ${MAX_PASSWORD_LENGTH} ký tự.`);
   }
   if (password !== confirmPassword) {
     throw badRequest('Mật khẩu xác nhận không khớp.');
@@ -197,15 +201,16 @@ router.post('/resend-otp', otpLimiter, async (req, res) => {
   }
 
   const payload = result.payload || {};
+  const actualPurpose = result.purpose || purpose;
   if (!config.isProduction) {
     console.log(
-      `[auth:otp:resend] purpose=${purpose || 'unknown'} email=${payload.email} otp=${result.otp}`
+      `[auth:otp:resend] purpose=${actualPurpose || 'unknown'} email=${payload.email} otp=${result.otp}`
     );
   }
 
   let mailResult = { skipped: true };
   try {
-    if (purpose === 'reset_password') {
+    if (actualPurpose === 'reset_password') {
       mailResult = await mailer.sendPasswordResetOtpEmail({
         to: payload.email,
         otp: result.otp,
@@ -290,8 +295,8 @@ router.post('/reset-password', otpLimiter, async (req, res) => {
   if (!resetSessionId || !otp) {
     throw badRequest('Vui lòng nhập mã OTP đặt lại mật khẩu.');
   }
-  if (newPassword.length < 6) {
-    throw badRequest('Mật khẩu mới phải có ít nhất 6 ký tự.');
+  if (newPassword.length < 6 || newPassword.length > MAX_PASSWORD_LENGTH) {
+    throw badRequest(`Mật khẩu mới phải có từ 6 đến ${MAX_PASSWORD_LENGTH} ký tự.`);
   }
   if (newPassword !== confirmPassword) {
     throw badRequest('Mật khẩu xác nhận không khớp.');

@@ -1,11 +1,14 @@
 const express = require('express');
 const dataService = require('../services/dataService');
-const { notFound } = require('../utils/apiError');
+const { badRequest, notFound } = require('../utils/apiError');
 
 const router = express.Router();
 
 router.get('/:id/ratings', async (req, res) => {
-  const userId = req.params.id;
+  const userId = Number(req.params.id);
+  if (!Number.isInteger(userId) || userId <= 0) {
+    throw badRequest('Mã người dùng không hợp lệ.');
+  }
   const user = await dataService.getUserById(userId);
   if (!user) {
     throw notFound('Không tìm thấy người dùng.');

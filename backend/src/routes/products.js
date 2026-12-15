@@ -129,6 +129,15 @@ router.get('/:id', async (req, res) => {
     throw notFound('Sản phẩm không tồn tại.');
   }
 
+  const isSellerOfProduct = Boolean(
+    user && String(product.seller?.id || '') === String(user.id)
+  );
+  const isAdmin = Boolean(user && resolveRoles(user).includes('admin'));
+
+  if (String(product.status || '').toLowerCase() === 'draft' && !isSellerOfProduct && !isAdmin) {
+    throw notFound('Sản phẩm không tồn tại.');
+  }
+
   // Finalize expired active auction on-demand so detail page reflects closed state immediately
   if (
     String(product.status || '').toLowerCase() === 'active' &&
@@ -146,9 +155,6 @@ router.get('/:id', async (req, res) => {
     }
   }
 
-  const isSellerOfProduct = Boolean(
-    user && String(product.seller?.id || '') === String(user.id)
-  );
   const isWinner = Boolean(
     user &&
       product.highestBidder?.id &&
@@ -180,8 +186,15 @@ router.get('/:id', async (req, res) => {
 
   const { auctionClosed, auctionClosedReason } = computeAuctionState(product);
 
+  const normalizedProductStatus = String(product.status || '').toLowerCase();
   let orderId = null;
-  if (auctionClosed && (isWinner || isSellerOfProduct) && product.highestBidder?.id) {
+  if (
+    auctionClosed &&
+    normalizedProductStatus !== 'draft' &&
+    normalizedProductStatus !== 'removed' &&
+    (isWinner || isSellerOfProduct) &&
+    product.highestBidder?.id
+  ) {
     try {
       const order = await dataService.ensureOrderForProduct(product);
       if (order?.id) {

@@ -8,21 +8,23 @@ Full-stack Online Auction platform refactored from a legacy Handlebars SSR monol
 auction-Web/
 ├── backend/                     # Express 5 REST API (/api & /api/v1)
 │   ├── package.json
+│   ├── tests/                   # Isolated feature unit tests (node:test)
 │   └── src/
-│       ├── app.js               # Express app, Helmet, CORS, rate limiting, /uploads, routes
+│       ├── app.js               # Express app, Helmet, CORS, CSRF guard, rate limiting, protected /uploads
 │       ├── server.js            # HTTP server bootstrap, scheduler, graceful shutdown
 │       ├── config/              # Environment, DB, JWT, SMTP, reCAPTCHA & scheduler config
 │       ├── db/                  # Knex PostgreSQL connection pool
-│       ├── middleware/          # JWT cookie auth, RBAC guards, rate limits, Multer uploads, error handler
+│       ├── middleware/          # JWT cookie auth, RBAC guards, rate limits, magic-byte uploads, error handler
 │       ├── routes/              # meta, auth, products, orders, account, seller, admin, users
 │       ├── scripts/
 │       │   └── seedSampleData.js # Sample dataset seeding script
 │       ├── services/            # Domain services + auction expiration scheduler + OTP + mailer
-│       └── utils/               # ApiError, JWT helpers, serializers & formatting utilities
+│       └── utils/               # ApiError, JWT helpers, serializers & sanitize-html utilities
 ├── frontend/                    # React 19 + Vite + Tailwind CSS v4 SPA (AtelierBid)
 │   ├── index.html
 │   ├── package.json
-│   ├── vite.config.js           # Dev proxy for /api and /uploads -> http://localhost:3000
+│   ├── vite.config.js           # Dev proxy (/api, /uploads -> :3000) & Vitest jsdom config
+│   ├── tests/                   # Frontend unit tests (Vitest + jsdom)
 │   └── src/
 │       ├── App.jsx              # Client-side routes (storefront, auth, account, admin)
 │       ├── components/          # Shared UI (Navbar, Footer, ProductCard, QuillEditor, Modals, etc.)
@@ -42,11 +44,13 @@ auction-Web/
 
 ## Security Highlights
 
-- **JWT `HttpOnly` Cookie Authentication**: Signed `auction_access_token` (2h) and `auction_refresh_token` (7d, or 30d with remember-me) cookies with `HttpOnly`, `SameSite=Lax`, and `Secure` in production. Supports silent token refresh, clears legacy `userId` cookies, and blocks banned users immediately even with a valid token.
-- **Role-Based Access Control & Ownership Guards**: `requireAuth` and `requireRole` middleware protect bidder, seller, and admin endpoints; seller ownership checks guard product updates, description appends, deletions, and bid-request approvals, while participant checks guard order workflows.
-- **Rate Limiting & HTTP Hardening**: `helmet` (with `crossOriginResourcePolicy: 'cross-origin'` for `/uploads`), explicit credentialed `cors`, and tiered `express-rate-limit` rules (API: 240/1m, auth: 30/15m, OTP: 15/10m).
-- **OTP Session Controls**: 6-digit crypto-random OTPs with 10-minute expiration, 45-second resend cooldown, and 5-attempt limit before session invalidation.
-- **Safe Data Serialization & Search Sanitization**: Dedicated serializers strip sensitive fields from public payloads and mask bidder names; full-text search sanitizes input before `to_tsquery` to prevent malformed query crashes.
+- **JWT `HttpOnly` Cookie Authentication**: Signed `auction_access_token` (2h) and `auction_refresh_token` (7d, or 30d with remember-me) cookies with `HttpOnly`, `SameSite=Lax`, and `Secure` in production. Supports silent token refresh, clears legacy `userId` cookies, blocks banned users immediately, and fails fast on startup in `NODE_ENV=production` if `JWT_ACCESS_SECRET` or `JWT_REFRESH_SECRET` is missing.
+- **CSRF & HTTP Hardening**: `helmet`, explicit credentialed `cors`, a `csrfOriginGuard` verifying `Origin`/`Referer` on all mutating `/api` requests (`POST`/`PUT`/`PATCH`/`DELETE`), `X-Requested-With` header from the SPA client, and tiered `express-rate-limit` rules (API: 240/1m, auth: 30/15m, OTP: 15/10m).
+- **Defense-in-Depth XSS Protection**: Rich-text descriptions and seller addendums are sanitized on both input and output with `sanitize-html` (strict tag/attribute/CSS/scheme allowlist, `rel="noopener noreferrer"`) and again on the client with `DOMPurify`; shipment `invoiceUrl` links are restricted to `http://`/`https://`.
+- **Upload Magic-Byte Validation & Private Invoice Access Control**: Uploaded images are checked for MIME type, extension allowlist, and actual binary magic bytes (JPEG/PNG/GIF/WebP), served with `X-Content-Type-Options: nosniff` and `Content-Security-Policy: default-src 'none'; sandbox`. Private order invoices/shipment proofs under `/uploads/invoices/*` require authentication and restrict access to order participants and admins.
+- **Role-Based Access Control, Ownership & Business Logic Guards**: `requireAuth` and `requireRole` protect bidder, seller, and admin endpoints; draft listings are hidden from non-owners/non-admins; Buy Now enforces `current_price < buy_now_price` inside a `FOR UPDATE` transaction; password lengths are capped (`<= 128`) and search queries are length/token-bounded.
+- **OTP & Audit Log Hygiene**: 6-digit crypto-random OTPs with 10-minute expiration, 45-second resend cooldown, and 5-attempt limit; sensitive OTP and password-reset email bodies are redacted before writing to `email_logs` and never printed to production logs.
+- **Safe Data Serialization & Search Sanitization**: Dedicated serializers strip sensitive fields (`passwordHash`, private emails) and mask bidder names; full-text search sanitizes input before `to_tsquery` to prevent malformed query crashes.
 
 ## Key Features
 
@@ -103,7 +107,7 @@ All API routes are mounted at both `/api` and `/api/v1`:
    | `DATABASE_HOST` / `PORT` / `NAME` / `USER` / `PASSWORD` | `localhost` / `5432` / `postgres` / `postgres` / `""` | PostgreSQL connection settings. |
    | `DATABASE_PASSWORD_FILE` | _(optional)_ | Path to a file containing the DB password. |
    | `DATABASE_SSL` | `true` | Enables SSL for PostgreSQL connections (recommended for Supabase). |
-   | `JWT_ACCESS_SECRET` / `JWT_REFRESH_SECRET` | _(derived fallback in dev)_ | Signing secrets for auth cookies. Set explicit strong values in production. |
+   | `JWT_ACCESS_SECRET` / `JWT_REFRESH_SECRET` | _(dev fallback; required in prod)_ | Signing secrets for auth cookies. Required in `NODE_ENV=production` (recommended >= 32 chars). |
    | `JWT_ACCESS_EXPIRES_IN` / `JWT_REFRESH_EXPIRES_IN` / `JWT_REMEMBER_REFRESH_EXPIRES_IN` | `2h` / `7d` / `30d` | Token lifetimes. |
    | `AUCTION_SCHEDULER_ENABLED` / `AUCTION_SCHEDULER_INTERVAL_MS` | `true` / `60000` | Background auction expiration job (min interval `15000` ms). |
    | `RECAPTCHA_SITE_KEY` / `RECAPTCHA_SECRET` | `""` | Google reCAPTCHA v2 keys. When `RECAPTCHA_SECRET` is empty, dev mode accepts token `test-pass`. |
@@ -134,6 +138,32 @@ All API routes are mounted at both `/api` and `/api/v1`:
 5. **Production commands**
    - Build frontend: `npm run build:frontend`
    - Start backend: `npm run start:backend`
+
+## Testing
+
+Unit tests are isolated per feature (no live PostgreSQL database required) using Node's built-in test runner (`node:test`) for the backend and **Vitest + jsdom** for the frontend.
+
+```bash
+# Run all backend & frontend unit tests
+npm test
+
+# Run backend unit tests only (42 tests)
+npm run test:backend
+
+# Run frontend unit tests only (10 tests)
+npm run test:frontend
+```
+
+| Test File | Coverage |
+| --- | --- |
+| `backend/tests/utils.test.js` | Formatting, `sanitizeHtml` XSS defenses, `sanitizeSafeHttpUrl`, and PII-stripping serializers |
+| `backend/tests/auth-otp.test.js` | JWT cookies, OTP lifecycle/cooldown/attempts, reCAPTCHA fallback, auth/RBAC middleware, and `/api/auth` flows |
+| `backend/tests/bidding-products.test.js` | Auction states, >=80% rating & approval rules, Buy Now guards, draft hiding, bidding/Q&A/watchlist routes |
+| `backend/tests/orders.test.js` | 4-step order workflow, participant guards, `invoiceUrl` XSS rejection, cancel/feedback/chat validation |
+| `backend/tests/account-seller-admin.test.js` | Mass-assignment prevention, password validation, seller ownership, admin guards/settings, public ratings |
+| `backend/tests/security-uploads.test.js` | Magic-byte image verification, CSRF Origin/Referer guard, private `/uploads/invoices/*` access control, error handler |
+| `frontend/tests/format.test.js` | Currency/date/countdown/rating helpers, `getSafeHttpUrl`, `resolveImageUrl`, and `DOMPurify` rich-HTML sanitization |
+| `frontend/tests/api.test.js` | Query building, credentialed requests, `X-Requested-With`, FormData uploads, and `ApiClientError` handling |
 
 ## Documentation
 

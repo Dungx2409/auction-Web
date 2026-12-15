@@ -80,6 +80,7 @@ function resendSessionOtp(id, expectedPurpose = null) {
   return {
     success: true,
     id: item.id,
+    purpose: item.purpose,
     otp: item.otp,
     expiresAt: item.expiresAt,
     payload: item.payload,

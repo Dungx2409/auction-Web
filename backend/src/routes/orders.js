@@ -9,6 +9,7 @@ const {
   buildPublicUploadPath,
 } = require('../middleware/upload');
 const { serializeProductCard } = require('../utils/serializer');
+const { sanitizeSafeHttpUrl } = require('../utils/format');
 const { badRequest, forbidden, notFound } = require('../utils/apiError');
 const { computeAuctionState } = require('./_helpers');
 
@@ -212,6 +213,15 @@ router.post(
     const uploadedFiles = req.files || [];
     try {
       const { carrier, trackingNumber, shippingDate, invoiceUrl } = req.body || {};
+      const trimmedInvoiceUrl = invoiceUrl ? String(invoiceUrl).trim() : '';
+      let safeInvoiceUrl = null;
+      if (trimmedInvoiceUrl) {
+        safeInvoiceUrl = sanitizeSafeHttpUrl(trimmedInvoiceUrl);
+        if (!safeInvoiceUrl) {
+          await cleanupFiles(uploadedFiles);
+          throw badRequest('Liên kết chứng từ không hợp lệ (chỉ chấp nhận URL http:// hoặc https://).');
+        }
+      }
       const proofPaths = uploadedFiles
         .map((file) => buildPublicUploadPath(file.path))
         .filter(Boolean);
@@ -222,7 +232,7 @@ router.post(
         carrier: carrier ? String(carrier).trim() : null,
         trackingNumber: trackingNumber ? String(trackingNumber).trim() : null,
         shippingDate: shippingDate || null,
-        invoiceUrl: invoiceUrl ? String(invoiceUrl).trim() : null,
+        invoiceUrl: safeInvoiceUrl,
         shipmentProofImages: proofPaths.length ? JSON.stringify(proofPaths) : null,
       });
 

@@ -1,4 +1,5 @@
 const dayjs = require('dayjs');
+const sanitizeHtmlLib = require('sanitize-html');
 const config = require('../config');
 
 const currencyFormatter = new Intl.NumberFormat('vi-VN', {
@@ -41,79 +42,82 @@ function buildFrontendUrl(pathname = '') {
   return `${config.frontendUrl}${normalized}`;
 }
 
+function sanitizeSafeHttpUrl(rawUrl, { maxLength = 2048 } = {}) {
+  if (rawUrl == null) return null;
+  const trimmed = String(rawUrl).trim();
+  if (!trimmed || trimmed.length > maxLength) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return null;
+    }
+    return parsed.href;
+  } catch {
+    return null;
+  }
+}
+
 function stripHtml(value = '') {
   return String(value).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
-function sanitizeHtml(html = '') {
-  if (!html || typeof html !== 'string') return '';
+const COLOR_STYLE_PATTERNS = [
+  /^#[0-9a-f]{3,8}$/i,
+  /^rgb\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\)$/i,
+  /^rgba\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*(?:0|1|0?\.\d+)\s*\)$/i,
+  /^[a-z]{3,20}$/i,
+];
 
-  const allowedTags = [
+const SANITIZE_HTML_OPTIONS = {
+  allowedTags: [
     'p', 'br', 'strong', 'b', 'em', 'i', 'u', 's', 'strike',
     'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
     'ul', 'ol', 'li',
     'blockquote', 'pre', 'code',
     'a', 'span',
-  ];
-
-  const allowedAttrs = {
+  ],
+  allowedAttributes: {
     a: ['href', 'target', 'rel'],
     span: ['style'],
     p: ['class'],
     li: ['class'],
-  };
-
-  const allowedStyles = ['color', 'background-color', 'text-align'];
-
-  let sanitized = html
-    .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
-    .replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, '')
-    .replace(/on\w+\s*=\s*["'][^"']*["']/gi, '')
-    .replace(/on\w+\s*=\s*[^\s>]*/gi, '')
-    .replace(/javascript:/gi, '');
-
-  sanitized = sanitized.replace(/<\/?([a-z][a-z0-9]*)\b[^>]*>/gi, (match, tagName) => {
-    const tag = tagName.toLowerCase();
-    if (!allowedTags.includes(tag)) return '';
-    if (match.startsWith('</')) return `</${tag}>`;
-
-    const attrMatch = match.match(/<[a-z][a-z0-9]*\s+([^>]*)>/i);
-    if (!attrMatch || !allowedAttrs[tag]) {
-      return tag === 'br' ? '<br>' : `<${tag}>`;
-    }
-
-    const attrString = attrMatch[1];
-    const validAttrs = [];
-    const attrRegex = /([a-z-]+)\s*=\s*["']([^"']*)["']/gi;
-    let attrResult;
-    while ((attrResult = attrRegex.exec(attrString)) !== null) {
-      const attrName = attrResult[1].toLowerCase();
-      const attrValue = attrResult[2];
-      if (!allowedAttrs[tag].includes(attrName)) continue;
-
-      if (attrName === 'href') {
-        if (!/^https?:\/\//i.test(attrValue) && !attrValue.startsWith('/')) continue;
-        validAttrs.push(`href="${attrValue}"`);
-        validAttrs.push('target="_blank"');
-        validAttrs.push('rel="noopener noreferrer"');
-      } else if (attrName === 'style') {
-        const styleProps = attrValue
-          .split(';')
-          .filter((prop) => {
-            const propName = prop.split(':')[0]?.trim().toLowerCase();
-            return allowedStyles.includes(propName);
-          })
-          .join(';');
-        if (styleProps) validAttrs.push(`style="${styleProps}"`);
-      } else {
-        validAttrs.push(`${attrName}="${attrValue}"`);
+  },
+  allowedClasses: {
+    p: [/^ql-[a-z0-9-]+$/],
+    li: [/^ql-[a-z0-9-]+$/],
+  },
+  allowedStyles: {
+    span: {
+      color: COLOR_STYLE_PATTERNS,
+      'background-color': COLOR_STYLE_PATTERNS,
+      'text-align': [/^(?:left|right|center|justify)$/i],
+    },
+  },
+  allowedSchemes: ['http', 'https'],
+  allowedSchemesAppliedToAttributes: ['href'],
+  allowProtocolRelative: false,
+  disallowedTagsMode: 'discard',
+  transformTags: {
+    a: (tagName, attribs) => {
+      const safeHref = sanitizeSafeHttpUrl(attribs.href);
+      if (!safeHref) {
+        return { tagName: 'span', attribs: {} };
       }
-    }
+      return {
+        tagName,
+        attribs: {
+          href: safeHref,
+          target: '_blank',
+          rel: 'noopener noreferrer',
+        },
+      };
+    },
+  },
+};
 
-    return validAttrs.length > 0 ? `<${tag} ${validAttrs.join(' ')}>` : `<${tag}>`;
-  });
-
-  return sanitized.trim();
+function sanitizeHtml(html = '') {
+  if (!html || typeof html !== 'string') return '';
+  return sanitizeHtmlLib(html, SANITIZE_HTML_OPTIONS).trim();
 }
 
 function normalizeAmount(value) {
@@ -128,6 +132,7 @@ module.exports = {
   maskName,
   resolveRoles,
   buildFrontendUrl,
+  sanitizeSafeHttpUrl,
   stripHtml,
   sanitizeHtml,
   normalizeAmount,

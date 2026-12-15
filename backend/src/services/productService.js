@@ -572,10 +572,10 @@ async function searchProducts(query, { sort = 'endingSoon', categoryId, page = 1
     .where('p.status', 'active');
   applyActiveSellerFilter(builder);
 
-  const trimmedQuery = typeof query === 'string' ? query.trim() : '';
+  const trimmedQuery = typeof query === 'string' ? query.trim().slice(0, 200) : '';
 
   if (trimmedQuery) {
-    const rawTerms = trimmedQuery.split(/\s+/).filter(Boolean);
+    const rawTerms = trimmedQuery.split(/\s+/).filter(Boolean).slice(0, 10);
     const sanitizedTokens = rawTerms
       .map((term) => term.replace(/[^\p{L}\p{N}]+/gu, ''))
       .filter(Boolean);
@@ -1158,6 +1158,13 @@ async function buyProductNow({ productId, buyerId }) {
     if (!Number.isFinite(numericPrice) || numericPrice <= 0) {
       throw new ApiError(400, 'Sản phẩm chưa cấu hình giá Mua ngay.', {
         code: 'BUY_NOW_NOT_CONFIGURED',
+      });
+    }
+
+    const currentPrice = Number(product.current_price ?? product.start_price ?? 0);
+    if (Number.isFinite(currentPrice) && currentPrice >= numericPrice) {
+      throw new ApiError(400, 'Giá đấu hiện tại đã đạt hoặc vượt giá Mua ngay.', {
+        code: 'BUY_NOW_NOT_AVAILABLE',
       });
     }
 

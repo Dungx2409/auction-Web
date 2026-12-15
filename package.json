@@ -9,6 +9,9 @@
     "seed": "npm --prefix backend run seed",
     "dev:frontend": "npm --prefix frontend run dev",
     "build:frontend": "npm --prefix frontend run build",
+    "test:backend": "npm --prefix backend test",
+    "test:frontend": "npm --prefix frontend test",
+    "test": "npm run test:backend && npm run test:frontend",
     "install:all": "npm --prefix backend install && npm --prefix frontend install",
     "dev": "sh -c 'npm --prefix backend run dev & npm --prefix frontend run dev & wait'"
   },

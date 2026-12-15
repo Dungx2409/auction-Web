@@ -1,4 +1,4 @@
-const { maskName, resolveRoles } = require('./format');
+const { maskName, resolveRoles, sanitizeHtml } = require('./format');
 
 function serializeSelfUser(user) {
   if (!user) return null;
@@ -159,8 +159,11 @@ function serializeProductDetail(product, { currentUser = null, isSellerOfProduct
 
   return {
     ...card,
-    description: product.description || '',
-    appendedDescriptions: product.appendedDescriptions || [],
+    description: sanitizeHtml(product.description || ''),
+    appendedDescriptions: (product.appendedDescriptions || []).map((entry) => ({
+      ...entry,
+      content: sanitizeHtml(entry.content || ''),
+    })),
     shippingOptions: product.shippingOptions || [],
     paymentMethods: product.paymentMethods || [],
     bids,

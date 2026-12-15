@@ -45,12 +45,17 @@ function resolveDatabasePassword() {
 
 function resolveJwtSecret(envKey, salt) {
   const explicit = getEnvString(envKey).trim();
-  if (explicit) return explicit;
-  // Deterministic fallback for local dev derived from DB credentials so restart doesn't invalidate local dev cookies
-  const seed = `${getEnvString('DATABASE_HOST')}:${getEnvString('DATABASE_USER')}:${resolveDatabasePassword()}:${salt}`;
-  if (process.env.NODE_ENV === 'production') {
-    console.warn(`[security] ${envKey} is not explicitly set in production!`);
+  if (explicit) {
+    if (process.env.NODE_ENV === 'production' && explicit.length < 32) {
+      console.warn(`[security] ${envKey} should be at least 32 characters in production!`);
+    }
+    return explicit;
   }
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error(`[security] Missing required environment variable ${envKey} in production.`);
+  }
+  // Deterministic fallback for local dev only so restart doesn't invalidate local dev cookies
+  const seed = `${getEnvString('DATABASE_HOST')}:${getEnvString('DATABASE_USER')}:${resolveDatabasePassword()}:${salt}`;
   return crypto.createHash('sha256').update(seed).digest('hex');
 }
 
